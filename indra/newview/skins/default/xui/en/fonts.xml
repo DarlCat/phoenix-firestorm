@@ -7,6 +7,7 @@
     <file load_collection="true" font_weight="400">InterVariableFont.ttf</file>
     <file size_delta="-0.5">DejaVuSans.ttf</file>
     <file functor="is_emoji">TwemojiSVG.ttf</file>
+    <file>NotoSansSymbols2-Regular.ttf</file>
     <os name="Windows">
       <file>meiryo.TTC</file>
       <file>MSGOTHIC.TTC</file>

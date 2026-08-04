@@ -5,6 +5,7 @@
     <file>CelestiaMediumRedux1.55.ttf</file>
     <file functor="is_emoji_use_color">TwemojiSVG.ttf</file>
     <file functor="is_emoji_use_bw">NotoEmoji-Regular.ttf</file>
+    <file>NotoSansSymbols2-Regular.ttf</file>
     <os name="Windows">
       <file>meiryo.TTC</file>
       <file>MSGOTHIC.TTC</file>
