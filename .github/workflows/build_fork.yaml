@@ -77,6 +77,27 @@ jobs:
         shell: bash
         run: pip install -r requirements.txt
 
+      # action-autobuild runs bare `autobuild install`, which fetches every installable
+      # Linux also: gntp-growl points at a libnotify archive; package name mismatch fails install.
+      - name: Remove private / unavailable installables
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkgs=(
+            fmodstudio
+            kdu
+            llphysicsextensions_tpv
+            havok-source
+            llphysicsextensions_source
+          )
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            pkgs+=(gntp-growl)
+          fi
+          for pkg in "${pkgs[@]}"; do
+            echo "Removing installable: ${pkg}"
+            autobuild installables remove "${pkg}"
+          done
+
       - name: Build with action-autobuild
         id: autobuild
         uses: secondlife/action-autobuild@v5
