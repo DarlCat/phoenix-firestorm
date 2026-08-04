@@ -1,0 +1,136 @@
+name: Build Fork
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  XZ_DEFAULTS: "-T0"
+  CONFIGURATION: "ReleaseFS_open"
+  # Flags for `autobuild configure` itself (before --), e.g. -A 64 -v
+  CONFIGURE_ARGS: ""
+  # Passed through to configure_firestorm.sh / cmake (after --)
+  PASSTHRU_ARGS: "--package --chan gha-darlcat --avx2 -DLL_TESTS:BOOL=FALSE"
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15, ubuntu-24.04]
+    env:
+      AUTOBUILD_VSVER: "170"
+    steps:
+      # Stock macOS /bin/bash is crusty and configure_firestorm.sh and other bits require Bash 4+ / GNU sed.
+      - name: Install Bash and GNU sed (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+          if brew tap | grep -qx 'aws/tap'; then
+            brew untap aws/tap
+          fi
+          brew install bash gnu-sed
+
+      - name: Free disk space (Linux)
+        if: runner.os == 'Linux'
+        uses: jlumbroso/free-disk-space@main
+        with:
+          swap-storage: false
+
+      - name: Checkout viewer
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Checkout Firestorm build-variables
+        uses: actions/checkout@v5
+        with:
+          repository: FirestormViewer/fs-build-variables
+          path: .build-variables
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mesa-common-dev   libgl1-mesa-dev \
+            libxinerama-dev   libxrandr-dev \
+            libpulse-dev      libglu1-mesa-dev \
+            libfreetype6-dev  libfontconfig1-dev \
+            libxss-dev        libxcursor-dev \
+            libxi-dev         libxext-dev \
+            libxcb1-dev       libdbus-1-dev
+          sudo apt-get clean
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install Python requirements
+        shell: bash
+        run: pip install -r requirements.txt
+
+      - name: Build with action-autobuild
+        id: autobuild
+        uses: secondlife/action-autobuild@v5
+        with:
+          checkout: false
+          checkout-build-variables: false
+          setup-python: false
+          setup-autobuild: true
+          configuration: ${{ env.CONFIGURATION }}
+          # `autobuild configure <CONFIGURE_ARGS> -- <PASSTHRU_ARGS>`
+          configure-args: ${{ env.CONFIGURE_ARGS }} -- ${{ env.PASSTHRU_ARGS }}
+          artifact-name: autobuild-${{ runner.os }}
+
+      # Paths verified against full Nightly build logs (one product per OS).
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ runner.os }}
+          path: |
+            build-*/newview/Release/*Setup.exe
+            build-linux-*/newview/*.tar.xz
+            build-darwin-*/newview/*.dmg
+          if-no-files-found: warn
+
+  release:
+    name: GitHub Release
+    needs: build
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+          body: |
+            - Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            - Configuration: `${{ env.CONFIGURATION }}`
+            - Configure args: `${{ env.CONFIGURE_ARGS }}`
+            - Passthru args: `${{ env.PASSTHRU_ARGS }}`
+            - Commit: `${{ github.sha }}`
+          files: |
+            artifacts/**/*Setup.exe
+            artifacts/**/*.dmg
+            artifacts/**/*.tar.xz
+            artifacts/**/*.tar.zst
+            artifacts/**/autobuild-results.json
