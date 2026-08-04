@@ -84,11 +84,12 @@ jobs:
         run: |
           set -euo pipefail
           pkgs=(
+            discord_sdk
             fmodstudio
-            kdu
-            llphysicsextensions_tpv
             havok-source
+            kdu
             llphysicsextensions_source
+            llphysicsextensions_tpv
           )
           if [[ "${{ runner.os }}" == "Linux" ]]; then
             pkgs+=(gntp-growl)
